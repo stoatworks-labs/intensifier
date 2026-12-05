@@ -560,8 +560,8 @@ sets Light Level, Photocathode, Gain, Phosphor, Gap and Fixed Pattern. Ledger ke
 - Names are file names: Arena drops commas from a listed name, and the kit's `build` refuses
   one.
 - In Arena 7.29 on macOS all six were listed, recalled exactly and drawn as stills, never
-  watched moving. That run had Quarter Moon under its old name, Full Moon (same values); the
-  renamed file has not been through `arena_presets.py check` in Arena.
+  watched moving. Quarter Moon went through `arena_presets.py check` and the stills under its
+  final name after the rename.
 
 ## Open questions
 
