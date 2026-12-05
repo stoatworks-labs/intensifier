@@ -46,15 +46,15 @@ second flashes. The [user guide](docs/USER-GUIDE.md#flashing) has the numbers.
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/intensifier/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/intensifier/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`intensifier-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/intensifier/releases/download/v0.1.0/intensifier-0.1.0-macos-universal.dmg) | 227 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`intensifier-macos-universal.zip`](https://github.com/stoatworks-labs/intensifier/releases/latest/download/intensifier-macos-universal.zip) | 187 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`intensifier-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/intensifier/releases/download/v0.1.1/intensifier-0.1.1-macos-universal.dmg) | 275 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`intensifier-macos-universal.zip`](https://github.com/stoatworks-labs/intensifier/releases/latest/download/intensifier-macos-universal.zip) | 227 KB |
 
 </details>
 
@@ -63,8 +63,8 @@ second flashes. The [user guide](docs/USER-GUIDE.md#flashing) has the numbers.
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`intensifier-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/intensifier/releases/download/v0.1.0/intensifier-0.1.0-windows-x86_64-setup.exe) | 250 KB |
-| x64 · .zip archive | [`intensifier-windows-x86_64.zip`](https://github.com/stoatworks-labs/intensifier/releases/latest/download/intensifier-windows-x86_64.zip) | 120 KB |
+| x64 · .exe installer | [`intensifier-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/intensifier/releases/download/v0.1.1/intensifier-0.1.1-windows-x86_64-setup.exe) | 275 KB |
+| x64 · .zip archive | [`intensifier-windows-x86_64.zip`](https://github.com/stoatworks-labs/intensifier/releases/latest/download/intensifier-windows-x86_64.zip) | 147 KB |
 
 </details>
 
