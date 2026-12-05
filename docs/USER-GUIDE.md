@@ -27,17 +27,21 @@ at the strips and at the centre](intensifier.png)
 *SW Intensifier on its defaults (0.1 lux, Gen 3, P43) over Resolume's demo clip
 IntoTheGlow_21, rendered by the offline harness rather than captured from Resolume.*
 
-> **Before you rely on this:** this is **v0.1.0**, the first release, and early days. The
+> **Before you rely on this:** this is **v0.1.1**, and early days. The
 > counting is measured, not just asserted. An offline harness drives the plugin's own code,
 > at two sizes, on an Apple Silicon Mac's GPU and again on Apple's software renderer. Read
 > out of the plugin's own buffers, the photoelectron counts are **Poisson** in the light, from
 > 0.00004 to 5000 a pixel a frame; the plate's charge has the spread an exponential gain
 > predicts; the halo's rim sits at **twice the gap** to within 2 pixels; and the brightness
 > control holds the screen within **0.13 %** of its limit across a 100-fold step in the light,
-> at 30, 60 and 120 fps. Twenty-seven deliberately wrong versions of the plugin and 36
+> at 30, 60 and 120 fps. Twenty-eight deliberately wrong versions of the plugin and 40
 > one-character sabotages of its code are all caught, and all 7 controls change the picture.
-> It has been loaded into Resolume Arena on a Mac and on Windows, where every control was
-> there and did what it does here, but only over still pictures, never in a show. But several of the tube's numbers are **chosen**, not measured (see
+> v0.1.0 was loaded into Resolume Arena on a Mac and on Windows, where every control was
+> there and did what it does here, but only over still pictures, never in a show. v0.1.1
+> loads in Arena 7.29 on a Mac, where Resolume has only driven it through its REST API: its
+> six presets are listed, each recalls exactly, and each was drawn there as a still on a test
+> picture, never watched moving. v0.1.1 on Windows: WINDOWS_PENDING. Several of the tube's
+> numbers are **chosen**, not measured (see
 > [Known limits](#known-limits)). **Try it on a spare layer first**, and shout if anything
 > misbehaves.
 >
@@ -162,6 +166,44 @@ faint honeycomb.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the effect's panel, has six
+presets for SW Intensifier. The plugin has no Preset control of its own, so all six are
+Arena-only. Each sets **Light Level**, **Photocathode**, **Gain**, **Phosphor**, **Gap** and
+**Fixed Pattern**:
+
+- **Overcast Starlight**: 0.0001 lux on a Gen 2 tube at full gain (100,000), the default gap
+  and honeycomb. A sparse, crawling shimmer where only the brightest parts come through.
+- **Moonless Sky**: 0.002 lux, Gen 3 at the default gain (40,000). A picture just forming out
+  of the grain.
+- **Quarter Moon**: 0.03 lux, otherwise the defaults. Recognisable and plainly grainy, a little
+  darker than the out-of-the-box 0.1 lux.
+- **Old Gen 2 Tube**: the default light (0.1 lux) on Gen 2 at half the gain (20,000) with a
+  300 µm gap. Grainier, with wider halos.
+- **White Phosphor**: 0.1 lux, Gen 3 at 60,000, the white P45 screen, a tight 100 µm gap and a
+  fainter honeycomb (Fixed Pattern 0.5).
+- **Wide Halo Honeycomb**: 0.1 lux, Gen 3 at full gain, the widest gap (500 µm) and the
+  strongest honeycomb (Fixed Pattern 1). Best on bright points or lines on black.
+
+`presets/arena.json`, in the source, has the exact names and values; the Scene and Tube sections
+above say what each value does. Gain only shows below the brightness limit, so on a bright clip
+the presets that differ only in Gain look alike. None of the six adds a flash of its own: they
+are fixed settings with Light Level at or below the default, the grain is a fresh draw for every
+pixel every frame (steady over any sizeable area), and the brightness control responds at the
+same speed in all of them. Recalling one is a single step in light, which can flare the picture
+once, as moving Light Level does (see [Flashing](#flashing)).
+
+There's nothing to install. The first time Arena or Avenue loads SW Intensifier, it writes them
+into `Documents/Resolume Arena/Presets/Video Effects/SW Intensifier/` (Avenue's own folders in
+Avenue) before Resolume reads that folder, so they're there on the first launch. Loaded anywhere
+but Resolume, it writes nothing. They leave **Mix** and Arena's own Opacity alone. The plugin only
+replaces a preset it wrote and you haven't changed: edit one and yours stays, delete one and it
+stays gone. Delete the whole `SW Intensifier` folder to get them all back, or set the environment
+variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
+---
+
 ## Flashing
 
 The supply holds the screen's mean brightness, but it takes about a fifth of a second to
@@ -188,8 +230,10 @@ and move Light Level slowly.
 ## Performance
 
 On the Mac it was measured on (an Apple M4 Max, shared with other work), at the defaults:
-about **0.85 ms** of GPU time a frame at 720p, **1.31 ms** at 1080p (8 % of a 60 fps frame)
-and **3.4 ms** at 4K. Another GPU will differ, and nothing has been timed inside Resolume.
+about **0.88 ms** of GPU time a frame at 720p, **1.32 ms** at 1080p (8 % of a 60 fps frame)
+and **3.9 ms** at 4K. Its buffers take about 22 MiB of GPU memory at 720p, 48 MiB at 1080p and
+191 MiB at 4K (from v0.1.1; v0.1.0 took 506 MiB at 4K). Another GPU will differ, and nothing has
+been timed inside Resolume.
 
 ---
 
@@ -212,22 +256,34 @@ and **3.4 ms** at 4K. Another GPU will differ, and nothing has been timed inside
   and a flat, bright area; it's faint on purpose. Fixed Pattern 1 is the strongest.
 - **The grain doesn't go away at very high light.** Above a few lux the tube gates its
   photocathode to protect itself, so it stops collecting more light.
+- **It runs faster while a panel is open.** From v0.1.1 it shouldn't. Resolume draws the same
+  moment again for the preview, the output and a thumbnail, and each of those used to count a
+  new frame of sparks and move the brightness control on. A repeated draw now shows the same
+  frame. If you still see it, it's a bug worth reporting, with the host and version.
+- **The soft edges of a keyed clip are dark.** From v0.1.1 they shouldn't be. v0.1.0 counted a
+  half-transparent edge's transparency twice, so a mid-grey edge at half alpha sent the tube
+  about a quarter of the light it should. If you still see it, report it with the clip.
 
 ---
 
 ## Known limits
 
-- **It has barely met Resolume.** It ran in Arena 7.29.0 on an Apple M4 Max and in Arena
+- **It has barely met Resolume.** v0.1.0 ran in Arena 7.29.0 on an Apple M4 Max and in Arena
   7.27.1 on Windows (software rendering, no GPU), mounted over Arena's API on still
   pictures. On the Mac all 12 controls were there with their defaults, and Light Level,
   Photocathode, Gain, Phosphor, Gap, Fixed Pattern and Mix each did what this guide says; on
-  Windows the same 12 were there and every control changed the picture. It hasn't run on a
-  moving clip in Resolume, or in a show, and its cost inside Arena wasn't measured.
+  Windows the same 12 were there and every control changed the picture. v0.1.1 loads in Arena
+  7.29 on the Mac, and its six presets are listed, recalled exactly and drawn as stills on a
+  test picture, through Arena's REST API. The v0.1.1 fixes are proven by the offline harness,
+  not in Resolume. It hasn't run on a moving clip in Resolume, or in a show, and its cost
+  inside Arena wasn't measured. v0.1.1 on Windows: WINDOWS_PENDING.
 
-- **Straight or premultiplied alpha?** The plugin treats your clip's colour as straight alpha,
-  which is how Resolume's own demo clips decode. If Resolume hands effects premultiplied
-  colour, the edges of transparent areas come out darker than they should. Nobody has checked
-  in Resolume yet.
+- **Straight or premultiplied alpha?** From v0.1.1 the plugin treats the colour Resolume hands
+  it as premultiplied; v0.1.0 treated it as straight, which is how Resolume's demo clips decode
+  outside Resolume. Nobody has checked which is right with an alpha clip in Resolume. If it's
+  wrong, the soft edges of transparent areas come out brighter than they should (v0.1.0's error
+  was the other way: darker). Fully transparent and fully opaque pixels are the same either
+  way.
 - **Gain does nothing above the brightness limit**, over the top three quarters of its range
   at the defaults. That's faithful to a real tube, but it can feel like a dead slider. It may
   be relabelled or made to move the limit too in a later version.
@@ -243,6 +299,7 @@ and **3.4 ms** at 4K. Another GPU will differ, and nothing has been timed inside
 - **The halo's strength** (7.4 % of photoelectrons) rests on one reading of a patent's
   sentence; the other reading makes it 2.7 times stronger. Its size (twice the gap) is
   measured.
+- **No Preset control.** The six presets are only in Resolume's own menu.
 - **No round eyepiece.** A real scope shows a circle; here the whole frame is photocathode.
   An option for the circle may come later.
 - **Brightness only.** The photocathode sees the clip's luminance, with no spectral response
@@ -273,7 +330,9 @@ Something wrong, odd or missing? Open an issue at
 [github.com/stoatworks-labs/intensifier/issues](https://github.com/stoatworks-labs/intensifier/issues).
 The plugin keeps a short log of what the host did (the GPU it was given, whether its shaders
 compiled, whether its buffers could be allocated, and how the host's clock counts time),
-which helps a lot:
+which helps a lot. From v0.1.1 the folder is made when the plugin first sets up its graphics,
+not when Resolume creates it, and on macOS an apostrophe in your home folder's name no longer
+stops the log being written:
 
 ```
 macOS    ~/Library/Logs/intensifier/

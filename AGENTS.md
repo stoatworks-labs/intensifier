@@ -6,6 +6,12 @@ Read this before changing the sampler (the count pass), the halo kernel, the con
 written before any code and kept in step with this repo (no As-built section: where the build
 departed from the first draft, the spec was changed, and the changes are listed below).
 
+Public at github.com/stoatworks-labs/intensifier, released at **v0.1.0** on 2026-11-18.
+**v0.1.1** adds six Arena-native presets (*Arena-native presets*, below) and the fixes under
+*Resolume's habits, found for v0.1.1*. The spec was brought in line with v0.1.1 at the same
+time. On macOS Resolume has only driven
+v0.1.1 through its REST API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+
 ## The idea
 
 **The tube counts.** Light at the photocathode becomes a sparse stream of photoelectrons, each
@@ -65,9 +71,15 @@ shutter) are the neighbours not duplicated.
   under the photon noise at low light and shows at high light, as the manual says.
 - **Output alpha = mix(α, 1, Mix)**: the screen fills the frame, EBI sparks included where the
   clip is transparent. A transparent pixel reflects nothing: the clip's light is weighted by
-  α, right for straight alpha. Resolume's DXV alpha demo clips are straight alpha over black:
-  2802 of 7549 partly transparent pixels in BattleWeapon_Tank_09 and 123 of 4217 in Ethnik2
-  have a channel above their alpha, which premultiplied colour cannot.
+  α. v0.1.0 took the input as straight alpha, because Resolume's DXV alpha demo clips decode
+  straight through ffmpeg: 2802 of 7549 partly transparent pixels in BattleWeapon_Tank_09 and
+  123 of 4217 in Ethnik2 have a channel above their alpha, which premultiplied colour cannot.
+  **v0.1.1 takes it as premultiplied** (the fleet's fact 3: Arena hands an EFFECT
+  premultiplied colour): the rate pass divides by α, caps the result at max(1, rgb) below
+  full alpha (so a channel above its alpha, an additive pixel, cannot blow up) and sends
+  nothing at α = 0, then weights Y by α once. The composite is unchanged; at Mix < 1 it mixes
+  the premultiplied input with the opaque screen, which is premultiplied either way. What
+  Arena hands this plugin has not been looked at with an alpha clip.
 - **Randomness is `pcg4d`** of (x, y, frame counter, seed × 256 + draw index). The frame
   counter is a uint32 incremented per rendered frame, not the clock, so the picture keeps
   scintillating when the host's clock stops, as a live tube does; it repeats after 2³²
@@ -84,7 +96,8 @@ shutter) are the neighbours not duplicated.
   ABC knee (Ethnik2, 0.1021 lux; the knees run from 0.0076 to 4.6 lux and Bass 001 never
   engages below 100 lux); Fixed Pattern **0.75**, which puts the honeycomb at one frame's photon
   noise at 100× the knee on Ethnik2 at 720p (measured 0.995×) and at 0.160× at the knee.
-- **No OpenFX port and no presets.** (At the build there was also no browser demo, no user
+- **No OpenFX port and no Preset control.** v0.1.1 adds six Arena-native presets (below),
+  in Resolume's menu only. (At the build there was also no browser demo, no user
   guide, no Windows build and no workflows; the release added them once the repo went public
   as `stoatworks-labs/intensifier`, where Actions are allowed: `ci.yml` and `release.yml`
   are xenon's, `tools/wincheck.ps1` penumbra's.)
@@ -101,7 +114,8 @@ Each was made in the spec as well.
   paused host first held the phosphor and the ABC while the count went on at the last
   interval; that charges the store with nothing emitted, so now the whole tube steps by the
   last interval.
-- **Straight alpha** was asserted; it is now measured on Arena's clips (above).
+- **Straight alpha** was asserted; it was then measured on Arena's clips (above). v0.1.1
+  reverses it to premultiplied (above), in the spec as well.
 - **`--poisson`** went from 0.02–400 to 0.02–5000 plus the gated EBI's 4e-5 and 7e-4, to cover
   the sampler's 1e-3 boundary as well as 10. Its dispersion test became the sample variance
   against its own standard error from Poisson's fourth central moment.
@@ -152,6 +166,57 @@ Each was made in the spec as well.
 - **The FFGL SDK warns** (FFGLUtilities.cpp); verify.sh ignores warnings under external/ffgl
   only.
 
+### Resolume's habits, found for v0.1.1
+
+Each has a check that fails on v0.1.0's code (`intensifier-sweep/old-*.log` in the sweep's
+scratch, run against the old tree with the new checks).
+
+- **Repeat draws stepped the tube.** Resolume draws each instant two or more times at one
+  SetTime (preview, output, thumbnails), and every draw counted a fresh frame, stepped the
+  phosphor and moved the ABC. **The repeat guard (`ProcessOpenGL`)**: a draw whose host time
+  moved by less than `kRepeatSeconds` (0.0005 s, in raw units before the clock's unit is
+  settled: a repeat is exactly 0 either way) composites the last result again and steps
+  nothing, for up to `kMaxRepeats` (8) in a row; more is a stopped clock and every draw counts
+  (`--repeatguard` checks it: a stopped clock still steps the tube). Only with a last result
+  at this raster (`haveControl`, the store's size). `composite()` was split out of `render()`
+  for it: it reads only the clip, the store and the control texel. `--repeatguard` on v0.1.0:
+  drawn three times, 15,887,178 of 22,118,400 values differ, ln g 2.19 out; a stopped clock's
+  20 draws stepped it 20 times (want 12).
+- **Premultiplied input** (above). `--alpha` gained a premultiplied ramp: grey 0.5 under an α
+  ramp must send α × Y(0.5); v0.1.0 was 0.76 short (it sent α × Y(0.5 α)). The clips' alpha
+  check passed on v0.1.0 too: it only paints under α = 0.
+- **GL state.** v0.1.0 saved the viewport, clear colour, blend function, VAO, array buffer,
+  active unit and colour mask. `--glstate` now dirties 41 items (program, textures on units 0–5,
+  draw and read framebuffers, renderbuffer, blend equation, pack/unpack buffers, alignment and
+  row lengths among them) and runs three frames, a repeat and another instance's InitGL and
+  DeInitGL: v0.1.0 left 8 changed, 4 calls left a GL error, and the picture was empty (mean α
+  0). **A host's bound pixel-unpack buffer turns a new buffer's `glTexImage2D( nullptr )` into
+  a read from it.** `ScopedGLState` now wraps InitGL and DeInitGL too (compiling and the VAO
+  touch the host's program and bindings) and sets blend off, `GL_FUNC_ADD`, all channels
+  written, no pixel buffers, unpack alignment 4 and row length 0, unit 0 for the passes.
+- **The log folder by shell.** `Diag.cpp` ran `std::system( "mkdir -p '...'" )`; a quote in the
+  path ended the shell's quoting and nothing was made (`--construct` on v0.1.0: the folder
+  under `it's logs` missing). Now mkdir(2) one component at a time. v0.1.0's constructor was
+  already quick (0.041 ms) and never called `diag::init`; InitGL does, and still does.
+- **Memory.** `PassBuffer::Ensure` deletes the 24-bit depth renderbuffer `FFGLFBO::Initialise`
+  attaches to every framebuffer (nothing depth-tests); the count buffer is R32F, Q alone (the
+  count pass writes Q first; `hooks.keepCounts` keeps RGBA32F for the harness, and
+  `--repeatguard` checks the two pictures are bit-identical); the phosphor's stores went from
+  three to two (the spare for a resize is the other one). `BufferBytes()` counts it: 191 MiB
+  at 2160p, from 506. A mutant reading the count's `.g` is caught by `--repeatguard`.
+- **The constructor and threads (the fleet's trap).** Never start a thread from a plugin
+  constructor or a static, and never hold one in a static: Arena's scan runs FF_INITIALISE,
+  FF_DEINITIALISE and dlclose on the main thread, and dlclose holds dyld's loader lock while
+  static destructors run, so a static thread waiting on work that wants the lock deadlocks
+  Arena at startup. Slow one-time work goes in the first InitGL (the SDK calls it after its
+  last prototype read). Nothing here starts a thread. **But the preset installer runs from the
+  constructor**: `installBundled( &presetLog )` is the constructor's last line, guarded by
+  `std::call_once`, and returns at once outside Arena/Avenue (`hostEdition()` empty), which is
+  all `--construct` sees (0.009 ms). Inside Resolume the process's first constructor reads the
+  ledger, writes any missing XML, and `presetLog` calls `diag::init` (mkdir(2)) so its line is
+  not lost. That disk work in the first constructor is the kit's design, shared with the
+  fleet; it is not timed in Resolume.
+
 ## Verified, and assumed
 
 Verified, by `OXBOW=... tools/verify.sh` on 16 November 2026 (numbers in README's Status):
@@ -192,8 +257,32 @@ photocathode sees luminance only (no spectral response); single-exponential phos
 input, so `--poisson` cannot see η's value (only a sign error, mutant 7). `--halo` measures the
 rim and the ring's presence, not its share.
 
-Not done: presets, an OpenFX port; looking at the demo clips in a show rather than as
-numbers; a moving clip in Resolume.
+Not done: a Preset control, an OpenFX port; looking at the demo clips in a show rather than
+as numbers; a moving clip in Resolume; an alpha clip in Resolume.
+
+### Added for v0.1.1 (2026-12-05, same machine)
+
+`tools/verify.sh` all green against a fresh universal build (v0.1.1 in the plist, ad-hoc
+signed, oxbow reads and renders it), every check at both rasters and on the software
+renderer, 17 checks in `--all` (92 measurements):
+
+- **Construct.** The first constructor 0.009 ms, the next 20 at worst 0.003 ms, no log folder;
+  InitGL makes it under `it's logs` and logs `initialised`.
+- **Repeat guard.** Drawn three times, 0 of 22,118,400 values differ, ln g by 0, 180 repeats
+  taken; a stopped clock steps 12 times in 20 draws; R32F against RGBA32F counts bit-exact.
+- **Alpha.** The premultiplied ramp to 2.7e-4 (tolerance 6.8e-4); the clips' check unchanged
+  (0 bytes from white under α = 0, both clips).
+- **GL state.** 0 of 41 items changed, 0 GL errors, the picture drawn (mean α 0.982 at 720p).
+- **Negative controls** 28 of 28 caught; **mutants** 40 of 40.
+- **Sweep**: 7 controls, 0 dead, 0 barely alive (and bare).
+- **Arena presets.** verify.sh's "Arena presets" step: the compiled-in XML is what
+  `presets/arena.json` says.
+- **Cost**: GPU median 0.88 / 1.32 / 3.88 ms at 720p / 1080p / 4K; buffers 22 / 48 / 191 MiB.
+- **In Arena 7.29 on macOS**, through its REST API: the plugin loaded, all six presets are
+  listed and each recalls exactly (`arena_presets.py check`), and each was drawn there as a
+  still on a test picture (`arena_presets.py shots`, a contact sheet). None was checked moving.
+- The browser demo's crosscheck at 480 × 270: 16 runs identical but one byte (starlight, one
+  level), every control texel float equal, the six negative controls caught.
 
 ## In Resolume (v0.1.0, 18 November 2026)
 
@@ -256,10 +345,14 @@ One line per check. Apple's software renderer at 320×180 passes every one of th
 - `--clock`: compares the plugin with itself under two clocks in one context, so it holds
   wherever one driver is deterministic run to run.
 - `--glstate`: whatever the driver reports.
+- `--repeatguard`: bit-exact against itself at the raster given; the guard is on host time,
+  not pixels.
+- `--construct`: times the constructor without GL, then needs GL for InitGL; must be the process's first `IntensifierPlugin` (`--all` runs it
+  first; run alone, it refuses if the log is already open).
 
 ## The negative controls and mutants
 
-`ittest --negative`, each wrong model required to fail (checks failed of those run), all 27
+`ittest --negative`, each wrong model required to fail (checks failed of those run), all 28
 caught:
 
 | check | wrong model | failed |
@@ -291,15 +384,17 @@ caught:
 | resize | a new raster clears the phosphor and the ABC | 1 |
 | clock | the host's clock read in single precision | 4 |
 | glstate | the host's GL state not put back | 2 |
+| repeatguard | a draw at the host's last time steps the tube again (v0.1.1, `hooks.repeatGuard` off) | 2 |
 
 The 1.25× honeycomb passes the depth half of `--fixed` (its loss falls by 1/1.25, inside the
 tolerance at 320×180) and fails the period half; the boundaries-off control fails both.
 
-`tools/mutate.sh`, 36 one-character mutants, each built arm64 and run at 320×180 (the spot's
+`tools/mutate.sh`, 40 one-character mutants, each built arm64 and run at 320×180 (the spot's
 at 1280×720) under a 600 s alarm, all caught. GLSL: the luminance weights summing to 1.1, the
 direct share 1 + η, the tiny rates' P(N ≥ 1) doubled, inversion from e^+λ, PTRS's b, the
-log-pmf's h(t), uniforms on [0, ½) (`--poisson`); the clip's light divided by α, the screen
-transparent (`--alpha`); the frame's total subtracted, the lag towards minus its target, the
+log-pmf's h(t), uniforms on [0, ½) (`--poisson`); the premultiplied colour weighted by α again
+(v0.1.1, replacing v0.1.0's "light divided by α"), the screen transparent (`--alpha`); the
+phosphor reading the count's second channel, which the R32F buffer lacks (`--repeatguard`); the frame's total subtracted, the lag towards minus its target, the
 sRGB offset (`--abc`); the duty allowed to 2 (`--bsp`); the halo weights' stride (`--halo`);
 one photoelectron's gain negative (`--phd`); Marsaglia–Tsang's c (`--charge`); the hash keyed
 on x twice (`--rng`); the charge taken out of the store, the screen showing the store
@@ -309,7 +404,9 @@ tenth as long (`--poisson`); the EBI's rate divided (`--alpha`); L_max at 0.2 of
 the lag growing (`--abc`); the stored share, the XYZ-to-sRGB green (`--phosphor`); the halo
 three gaps out (`--halo`); the landing CDF's shape, a geometric range high × low (`--tube`);
 the spot's pixel wide on one side (`--phd`); the honeycomb's cell in m × px (`--fixed`); the
-clock-unit fallback upside down (`--clock`); the resample's ratio old × new (`--resize`).
+clock-unit fallback upside down (`--clock`); the resample's ratio old × new (`--resize`);
+v0.1.1: the repeat guard taking a moved clock for a repeat, a stopped clock's draws all
+repeats past 8 (`--repeatguard`); the log folder made unwritable by its owner (`--construct`).
 
 ## The sweep's honest list
 
@@ -355,10 +452,13 @@ reader of it must know:
 - **The composite's viewport is the input's size**, from the origin. The kit draws at the
   Composition size; a visitor's picture keeps its own size, so changing Composition after
   loading one leaves it in the corner (the page says so).
-- **Premultiplied clips.** The kit's clips and a visitor's picture are premultiplied; the
-  plugin weights light by alpha as for straight alpha, so a soft edge is weighted twice. Only
-  the "Shape on transparency" clip shows it. Stated on the page, with the README's open
-  question.
+- **Premultiplied clips.** The kit's clips and a visitor's picture are premultiplied. Up to
+  v0.1.0 the plugin weighted light as for straight alpha, so a soft edge was weighted twice;
+  the spliced v0.1.1 rate pass divides by α first, so the page now matches its clips, and the
+  page's `differences` entry ("The clips are the kit's…") says so.
+- **Not ported in v0.1.1:** the repeat guard (the page draws each instant once) and the Arena
+  presets (Resolume's menu, not a control). The R32F count buffer and the two stores are
+  ported.
 - **A frame is the display's refresh**, not Resolume's: each frame counts photoelectrons over
   its own length. The page's clock is seconds (the vote settles on seconds within four frames);
   paused, a control change draws one frame at the last frame's length and the counter
@@ -420,12 +520,55 @@ The thumb (`stoatworks-labs.com/thumbs/intensifier.png`) and the project page di
 when the demo went live; since v0.1.0's site push `index.html` carries the `project-page`
 meta, and the no-script block links the project page and the guide as well as the repository.
 
+## Arena-native presets (v0.1.1)
+
+Six presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`). In host values (the
+controls are geometric: Light Level 1e-5–100 lux, Gain 1,000–100,000, Gap 50–500 µm):
+Overcast Starlight (1e-4 lux, Gen 2, Gain 100,000, Gap 175, FP 0.75), Moonless Sky (0.002 lux,
+Gen 3, 40,000), Quarter Moon (0.03 lux, otherwise the defaults; named "Full Moon" until just
+before release; 0.03 lux is below the 0.05–0.3 lux full-moon landmark the docs give),
+Old Gen 2 Tube (0.1 lux, Gen 2, 20,000, Gap 300), White Phosphor (0.1 lux, Gen 3, 60,000, P45,
+Gap 100, FP 0.5) and Wide Halo Honeycomb (0.1 lux, Gen 3, 100,000, Gap 500, FP 1). Every one
+sets Light Level, Photocathode, Gain, Phosphor, Gap and Fixed Pattern. Ledger keyed `IT01`.
+
+- **There is no Preset control, so every preset is Arena-only and `presets/arena.json` is
+  written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake`
+  (`arena_presets_embed(intensifier_core … IT01)`) compiles that in, so commit both: the
+  build needs nothing but CMake. verify.sh's "Arena presets" step runs the kit's
+  `build . --check` and fails if the XML is stale; it is skipped loudly when the kit is
+  missing (`ARENA_PRESETS_KIT` overrides the path).
+- **Choices are written by option NAME** ("Gen 2", "P45"), looked up in
+  `presets/arena-schema.json`'s stored values, never by position.
+- **`keep` (no preset touches them):** Mix and Arena's Opacity. The About block is text and
+  buttons: never carried.
+- **Flashing.** Every preset is a fixed setting with Light Level at or below the default, so
+  none flashes more than the defaults: the scintillation is pcg4d per pixel per frame (any
+  window's mean steady), τ_ABC is a constant (0.2 s) no control moves, and the phosphors decay
+  in under a millisecond. A recall is one step in light, which flares once.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the control
+  list into `presets/arena-schema.json` (redo it when a control changes); `check` and `shots`
+  need Arena restarted on the new build, because it reads the preset folder once, at startup.
+- **The install:** the constructor calls `installBundled` once per process (see the
+  constructor trap above), only inside Arena or Avenue. It replaces only a preset it wrote
+  and the user hasn't edited, and never deletes one, so a renamed or dropped preset stays on
+  users' disks: keep the names stable. Deleting the whole folder brings them all back.
+  `STOATWORKS_ARENA_PRESETS=off` stops it. `source/ArenaPresets.{h,cpp}` and
+  `cmake/ArenaPresets.cmake` are vendored by the kit's `sync.sh`: fix the master, never here.
+- Names are file names: Arena drops commas from a listed name, and the kit's `build` refuses
+  one.
+- In Arena 7.29 on macOS all six were listed, recalled exactly and drawn as stills, never
+  watched moving. That run had Quarter Moon under its old name, Full Moon (same values); the
+  renamed file has not been through `arena_presets.py check` in Arena.
+
 ## Open questions
 
-- **Straight or premultiplied alpha in Resolume's pipeline?** The plugin weights the clip's
-  light by α (right for straight alpha, and Arena's DXV clips decode straight through ffmpeg).
-  If Resolume hands an effect premultiplied colour, transparent edges are darkened twice.
-  Needs a look in Arena with an alpha clip (the v0.1.0 probe used an opaque still).
+- **Straight or premultiplied alpha in Resolume's pipeline?** v0.1.1 takes premultiplied (the
+  fleet's fact 3); Arena's DXV clips decode straight through ffmpeg, which is why v0.1.0 took
+  straight. If Arena in fact hands this effect straight colour, v0.1.1 brightens soft edges.
+  Needs a look in Arena with an alpha clip (both probes used opaque stills).
 - **L_max and τ_ABC** (3 cd/m², 0.2 s) are chosen; a real tube's ABC response and output limit
   would replace them. Photonis's XR5 leaflet reportedly gives about 4 cd/m² and could not be
   fetched.

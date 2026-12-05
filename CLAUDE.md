@@ -37,6 +37,8 @@ and is kept in step with this repo.
 - A clip through it: `ffmpeg -nostdin -i in.mov -f rawvideo -pix_fmt rgba - | ./build/ittest --pipe --fps 30 --size WxH | ffmpeg -f rawvideo -pix_fmt rgba -s WxH -r 30 -i - out.mp4`
 - `--seed N` (1..4294967295) fixes the instance's seed; `--stats` prints each frame's ABC gain,
   gate duty and mean photocathode lux on stderr.
+- `--repeat N` (1..64, any mode) draws every frame N times at the same host time, as Resolume
+  does for its preview, output and thumbnails.
 - The defaults' evidence: `python3 tools/clips.py defaults` (all 33 of Arena's demo clips;
   slow). The alpha check on two of them: `python3 tools/clips.py alpha`.
 
@@ -46,9 +48,11 @@ and is kept in step with this repo.
   lipo, plist, ad-hoc signature, `oxbow probe` and `selftest` (required: no oxbow is a
   failure); every check at 1280x720 and 320x180; every check again on Apple's software
   renderer at 320x180; `--offline`; the alpha check on Arena's clips; `--pipe`; the negative
-  controls; the mutants; the sweep; the bench). `KEEP_BUILD=1` reuses `build-verify/`.
+  controls; the mutants; the sweep; the "Arena presets" step; the bench). `KEEP_BUILD=1`
+  reuses `build-verify/`.
   It needs Resolume Arena's demo clips in `/Applications/Resolume Arena/media`.
-- Every check at once: `./build/ittest --all`. One at a time (`--size WxH`: that raster alone):
+- Every check at once: `./build/ittest --all` (17 checks; `--construct` first). One at a time
+  (`--size WxH`: that raster alone):
   - **The counting**: `--poisson` (counts Poisson in λ from 0.02 to 5000 and at the gated EBI's
     4e-5), `--sampler` (the card's counts Poisson in the plugin's own λ: a randomised PIT),
     `--charge` (the plate's charge Gamma(N, 1): a PIT), `--rng` (no correlation between frames,
@@ -57,21 +61,71 @@ and is kept in step with this repo.
   - **The tube**: `--halo` (the rim at 2 × gap off the picture), `--abc` (mean held ±1% over a
     100× step; frame-rate independent; the torch), `--bsp` (the photocathode current at
     I_lim), `--phosphor` (τ from the spill at 30–240 fps; the colour), `--fixed` (the
-    honeycomb's period and depth), `--alpha`.
+    honeycomb's period and depth), `--alpha` (from v0.1.1 also a premultiplied ramp: grey 0.5
+    under an α ramp sends α × Y(0.5)).
   - **The host**: `--resize` (mid-run: the ABC and the phosphor carry over), `--clock` (a clock
-    at 4.99e8 ms gives the same bits as one from 0; the unit settles), `--glstate`.
+    at 4.99e8 ms gives the same bits as one from 0; the unit settles), `--glstate` (a host
+    with 41 state items of its own through three frames, a repeat and another instance's
+    InitGL/DeInitGL: every item put back, no GL error, a picture drawn), `--repeatguard`
+    (every frame drawn three times = drawn once, bit for bit; a stopped clock steps the tube
+    after 8 repeats; the plugin's R32F count buffer = the harness's RGBA32F picture).
+  - **First in the process**: `--construct` (the first constructor under 1 ms and no
+    log folder; InitGL makes it, mkdir(2), under a path with a quote and a space). Run alone,
+    it refuses if the log is already open.
   - **No GL**: `--tube` (the halo kernel against a Monte Carlo of the mechanics; the colours;
     the conversions).
-- The checks can fail: `./build/ittest --negative` (27 wrong models), `tools/mutate.sh`
-  (36 mutants, arm64, 320x180 unless a mutant names its raster, perl alarm at 600 s; `ONLY=n`
+- The checks can fail: `./build/ittest --negative` (28 wrong models), `tools/mutate.sh`
+  (40 mutants, arm64, 320x180 unless a mutant names its raster, perl alarm at 600 s; `ONLY=n`
   runs one).
+- The Arena presets are current: verify.sh's "Arena presets" step runs the kit's
+  `arena_presets.py build . --check` (kit path overridable with `ARENA_PRESETS_KIT`; skipped
+  loudly without the backend checkout).
+- Render cost: `./build/ittest --bench` also prints the pass buffers' size (191 MiB at 4K).
 - No dead controls: `python3 tools/sweep.py` (each control in a context where it acts;
   `--bare` drops the context).
 - Render cost: `./build/ittest --bench` (720p, 1080p, one 4K run).
 - `ITTEST_RENDERER=software` runs any of it on Apple's software renderer.
 - Shared Mac: arm64 builds while iterating, no 4K loops, never kill a process you didn't start.
 
+## Arena presets
+- SW Intensifier (`presets/arena/Video Effects/SW Intensifier/`) has six, all Arena-only
+  (there is no Preset control): Overcast Starlight, Moonless Sky, Quarter Moon, Old Gen 2 Tube,
+  White Phosphor, Wide Halo Honeycomb. Ledger `IT01`
+  (`arena_presets_embed(intensifier_core … IT01)`).
+- **`presets/arena.json` is hand-written.** Edit it, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, compiled in by `cmake/ArenaPresets.cmake`. Commit both: the
+  build only embeds the XML. Choices are by option NAME, looked up in
+  `presets/arena-schema.json`.
+- `keep`: Mix, Opacity. The About block is never carried.
+- `presets/arena-schema.json` is `arena_presets.py harvest <worktree>` against a running
+  Arena; redo it when a control changes. `check` and `shots` need Arena restarted on the new
+  build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`; edit the master. The constructor calls `installBundled`, which writes only inside
+  Arena/Avenue, once per process, and never deletes: keep preset names stable once shipped.
+
 ## Notes
+- **Repeat draws:** Resolume draws every instant 2+ times at one SetTime. In `ProcessOpenGL`,
+  a host step under `kRepeatSeconds` (0.0005 s; raw units until the clock's unit is settled)
+  only re-runs `composite()` from the last result, for up to `kMaxRepeats` (8) in a row; more
+  is a stopped clock and the tube steps again. `hooks.repeatGuard = false` is the negative
+  control.
+- **The input is premultiplied** (from v0.1.1, the fleet's fact 3): the rate pass divides by α
+  (capped at max(1, rgb), nothing at α 0) and weights Y by α once. Arena's DXV clips decode
+  straight through ffmpeg, which is why v0.1.0 chose straight. Not checked in Arena with an alpha clip.
+- **`ScopedGLState` (`GLState.h`) wraps InitGL, ProcessOpenGL and DeInitGL**: program, units
+  0–3, draw/read framebuffers, renderbuffer, blend equation, pixel pack/unpack buffers,
+  alignment and row lengths, as well as v0.1.0's list. **A host's bound pixel-unpack buffer
+  turns a new buffer's `glTexImage2D( nullptr )` into a read from it**: the passes unbind it.
+- **Never start a thread from a plugin constructor or a static** (dlclose holds dyld's loader
+  lock while static destructors run: Arena deadlocks at startup). Slow one-time work goes in
+  the first InitGL. The constructor never calls `diag::init` (InitGL does, mkdir(2), never a
+  shell); the one thing it does that touches the disk is `installBundled`, and only inside
+  Arena/Avenue, whose logger (`presetLog`) opens the log itself.
+- **Buffers sized to need:** the count buffer is R32F (Q first; `hooks.keepCounts` gives the
+  harness RGBA32F with N and λ), two phosphor stores, and `PassBuffer::Ensure` deletes the
+  SDK's unused depth renderbuffer. `BufferBytes()` reports the total.
 - **Eight fragment passes and one shared full-raster triangle** (`Shaders.h`, nine shaders
   for `glslc`): rate (the clip's Y × α), reduce (exact 16 × 16 block sums down to one texel;
   also the halo's coarse grid), control (one texel: g, D, the mean lux, ln g), halo (K ⊛ λ on
@@ -105,6 +159,9 @@ and is kept in step with this repo.
   a `v*` tag. A `workflow_dispatch` of `release.yml` builds without publishing. The pixel
   checks still run only in `tools/verify.sh`, on a Mac.
 - `~/Projects/resolume/intensifier`, public at `github.com/stoatworks-labs/intensifier`.
+  Released v0.1.0 (2026-11-18); v0.1.1 next (the Arena presets and the host fixes). v0.1.1
+  has met Arena 7.29 on macOS only through REST (presets listed, recalled, drawn as stills);
+  v0.1.1 on Windows: WINDOWS_PENDING.
 
 ## Browser demo
 - `demo/` is <https://intensifier-demo.stoatworks-labs.com>; `.github/workflows/deploy.yml`
@@ -128,4 +185,6 @@ and is kept in step with this repo.
     ~/Library/Logs/intensifier/intensifier.YYYY-MM-DD.log
     %LOCALAPPDATA%\intensifier\logs\intensifier.YYYY-MM-DD.log
 
-`INTENSIFIER_LOG_DIR` overrides the folder.
+`INTENSIFIER_LOG_DIR` overrides the folder. The folder is made by InitGL (mkdir(2)), never
+the constructor, except inside Arena/Avenue, where the preset installer's first line can make
+it from the first constructor.

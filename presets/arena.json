@@ -30,7 +30,7 @@
         }
       },
       {
-        "name": "Full Moon",
+        "name": "Quarter Moon",
         "params": {
           "Light Level": 0.4967,
           "Photocathode": "Gen 3",

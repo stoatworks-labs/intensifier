@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Preset name="Full Moon" uniqueId="IT01" className="SW Intensifier">
+<Preset name="Quarter Moon" uniqueId="IT01" className="SW Intensifier">
   <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
-  <RenderPass name="SW Intensifier" type="DryWetEffect" uniqueTypeId="IT01" uniqueId="1311496428054" baseType="DryWetEffect">
+  <RenderPass name="SW Intensifier" type="DryWetEffect" uniqueTypeId="IT01" uniqueId="5964780418537" baseType="DryWetEffect">
     <Params name="Params">
     </Params>
-    <RenderPass name="SW Intensifier" type="FFGLEffect" uniqueTypeId="IT01" uniqueId="2663483114055" baseType="Effect" dwType="Effect">
+    <RenderPass name="SW Intensifier" type="FFGLEffect" uniqueTypeId="IT01" uniqueId="6938320695519" baseType="Effect" dwType="Effect">
       <Params name="Params">
         <ParamRange name="Light Level" T="DOUBLE" default="0.5714285969734192" value="0.4967">
           <PhaseSourceStatic name="PhaseSourceStatic"/>

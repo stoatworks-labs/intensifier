@@ -1,8 +1,11 @@
 # intensifier
 
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
-> (Anthropic), directed and reviewed by a human author. It has been loaded into Resolume
-> Arena on macOS and on Windows and ran there (see [Status](#status)). Everything else below
+> (Anthropic), directed and reviewed by a human author. v0.1.0 was loaded into Resolume
+> Arena on macOS and on Windows and ran there over still pictures; v0.1.1 has been loaded into
+> Arena 7.29 on macOS, where its six presets were listed, recalled exactly and drawn as stills
+> through Arena's REST API, never watched moving. v0.1.1 on Windows: WINDOWS_PENDING (see
+> [Status](#status)). Everything else below
 > is established by an offline harness, `ittest`, that drives
 > the real plugin class through the same `ProcessOpenGL` a host calls, in a headless GL
 > context on a synthetic clock, on this Mac's GPU at two rasters and on Apple's software
@@ -11,8 +14,8 @@
 > the harness's own photon chain, every chi-square p ≥ 0.059). Read off the picture, the halo's
 > rim sits at **twice the gap** to within **1.9 px** at gaps from 100 to 500 µm, and the
 > automatic brightness control holds the screen's mean within **0.13%** of its limit before
-> and after a **100×** step in the light, at 30, 60 and 120 fps. **27** deliberately wrong
-> models and **36** one-character mutants of the shipped code are all caught. The objective,
+> and after a **100×** step in the light, at 30, 60 and 120 fps. **28** deliberately wrong
+> models and **40** one-character mutants of the shipped code are all caught. The objective,
 > the brightness limit, its response time, the current limit and the honeycomb's depth are
 > **chosen**, not measured: see [Status](#status).
 
@@ -100,16 +103,76 @@ code in one pixel). Below it, Gain is the screen's brightness. That is how the t
 
 Over a transparent part of a clip the screen still glows (the tube's own dark emission
 sparkles faintly everywhere); a transparent pixel sends the tube no light. The output is
-opaque at Mix 1.
+opaque at Mix 1. From v0.1.1 the plugin takes the colour Resolume hands an effect as
+premultiplied: a half-transparent pixel sends the tube its own colour's light times its
+alpha, once.
+
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the effect's panel) has
+six presets for SW Intensifier. The plugin has no Preset control, so all six are Arena-only.
+Each sets Light Level, Photocathode, Gain, Phosphor, Gap and Fixed Pattern:
+
+- **Overcast Starlight**: 0.0001 lux on a Gen 2 tube at full gain (100,000), the default gap
+  and honeycomb. Sparse, crawling sparks.
+- **Moonless Sky**: 0.002 lux, Gen 3 at the default gain (40,000). A picture just forming
+  out of the grain.
+- **Quarter Moon**: 0.03 lux, otherwise the defaults. Recognisable and plainly grainy.
+- **Old Gen 2 Tube**: the default light (0.1 lux) on Gen 2 at half the gain (20,000) with a
+  300 µm gap: grainier, with wider halos.
+- **White Phosphor**: 0.1 lux, Gen 3 at 60,000, the P45 white screen, a tight 100 µm gap and
+  a fainter honeycomb (0.5).
+- **Wide Halo Honeycomb**: 0.1 lux, Gen 3 at full gain, the widest gap (500 µm) and the
+  strongest honeycomb (1).
+
+`presets/arena.json` has the exact names and values; [Controls](#controls) and the
+[user guide](docs/USER-GUIDE.md) say what each one does. None of the six adds a flash of its
+own: they are fixed settings with Light Level at or below the default, the scintillation is
+a fresh draw for every pixel every frame (steady over any area), and the brightness control
+responds at the same 0.2 s in all of them. Recalling one is a single step in light, which can
+flare the picture once, as moving Light Level does.
+
+There's nothing to install: the first time Arena or Avenue loads SW Intensifier, it writes
+them into `Documents/Resolume Arena/Presets/Video Effects/SW Intensifier/` (Avenue's own
+folders in Avenue) before Resolume reads that folder. Loaded anywhere but Resolume, it writes
+nothing. No preset touches Mix or Arena's Opacity. The plugin only replaces a preset it wrote
+and you haven't changed: edit one and yours stays, delete one and it stays gone. Delete the
+`SW Intensifier` folder to get them all back, or set `STOATWORKS_ARENA_PRESETS=off` to stop it
+writing anything.
 
 ## Status
 
-**v0.1.0, 18 November 2026, and early days.** It has been loaded into Resolume Arena on
-Windows and on macOS (below), over still pictures: never a moving clip, never in a show. The macOS build is Developer ID-signed and notarised. There's a
-[user guide](docs/USER-GUIDE.md) and a [browser demo](#browser-demo), but no OpenFX port and
-no presets.
+**v0.1.1, and early days.** v0.1.0 came out on 18 November 2026. The macOS build is
+Developer ID-signed and notarised. There's a [user guide](docs/USER-GUIDE.md) and a
+[browser demo](#browser-demo), but no OpenFX port and no Preset control (the six presets
+above are in Resolume's own menu only). v0.1.1 adds the presets, and:
 
-### In Resolume
+- **Resolume drawing a moment twice no longer runs the tube faster.** Resolume draws each
+  instant two or more times at one time (preview, output, thumbnails), and each draw used to
+  count a new frame of photoelectrons and step the phosphor and the brightness control: drawn
+  three times, the brightness control's log gain ended up 2.19 away from drawing once. A
+  repeat now shows the last frame again; past 8 in a row it's taken as a stopped clock and
+  the tube runs on, as a live tube does.
+- **Soft edges of keyed clips are no longer too dark.** v0.1.0 took the colour Resolume
+  hands an effect as straight alpha and weighted it by alpha again, so a half-transparent
+  mid-grey edge sent the tube about a quarter of the light it should (76% short). Fully
+  transparent and fully opaque pixels were already right.
+- **It gives Resolume's drawing state back as it found it**, from InitGL, every frame and
+  DeInitGL. Under a host with its own state set (a pixel-upload buffer bound among it),
+  v0.1.0 left 8 of 41 items changed and drew an empty picture.
+- **The log works whatever your home folder is called.** The log folder was made by a shell
+  command, which an apostrophe in the path broke; it's now made directly.
+- **Less GPU memory**: 191 MiB at 2160p, from 506 MiB. Buffers that held one channel's
+  worth of data were four channels wide, a depth buffer nothing used came with every pass,
+  and the phosphor kept a third store it didn't need.
+
+**macOS, v0.1.1 in Resolume Arena 7.29**: Resolume has only driven it through its REST API.
+It loads, and every one of the six presets is listed under SW Intensifier and recalls exactly
+the values `presets/arena.json` asks for, read back through the API. Each was drawn there as a
+still on a test picture; none was watched moving, so the fixes above are proven by the
+harness, not in Resolume. **v0.1.1 on Windows: WINDOWS_PENDING.**
+
+### In Resolume (v0.1.0)
 
 ![Three glowing rings in a triangle, green and yellow-green on black, each wrapped in a wide
 soft green halo, as Resolume Arena's own composition snapshot shows them](docs/arena.jpg)
@@ -155,15 +218,17 @@ photoelectrons that bounced back off the plate.</sub>
   - Arena was quit without saving.
 
 Not measured in Resolume: its cost, a moving clip, whether Arena hands an effect straight or
-premultiplied colour (the plugin assumes straight), and any GPU but the M4 Max and llvmpipe.
+premultiplied colour (v0.1.0 assumed straight; v0.1.1 assumes premultiplied, and neither was
+checked in Arena with an alpha clip), and any GPU but the M4 Max and llvmpipe.
 
 ### Measured offline, on macOS
 
 `tools/verify.sh` passes on this machine (Apple Silicon, macOS 26) against a fresh universal
-Release build (16 November 2026). Every picture check runs at **two rasters**, 1280×720 and
-320×180, and again on **Apple's software renderer** at 320×180. The numbers below are from
-`ittest --all` on the same commit (an arm64 build, the same code). Statistical checks reject
-at p < 1e-6, about 5σ.
+Release build of v0.1.1 (5 December 2026), its oxbow step and its "Arena presets" step
+included. Every picture check runs at **two rasters**, 1280×720 and 320×180, and again on
+**Apple's software renderer** at 320×180. Most numbers below are from `ittest --all` on
+v0.1.0's commit (16 November 2026, an arm64 build); the rows marked v0.1.1 are from the v0.1.1
+run. Statistical checks reject at p < 1e-6, about 5σ.
 
 | check | result |
 | --- | --- |
@@ -177,22 +242,27 @@ at p < 1e-6, about 5σ.
 | `--bsp` | the gated photocathode's current from the counts: **8e-8 A** at 10 and 100 lux, within **6.2e-6** of the limit (tolerance 6.4e-5); the ungated current at 0.1 lux to **8.7e-6** |
 | `--phosphor` | the decay time from one flash's spill into the next frame: P43 **0.5211–0.5212 ms**, P45 **0.6514–0.6515 ms**, at 30, 60, 120 and 240 fps, within **5.4e-5** of the source (tolerance 1e-3); the screen's colour on the patent's xy to **3.7e-6** |
 | `--fixed` | the honeycomb's spectral line at **33.00** DFT bins against the lattice's 32.84, in all three directions; its depth in each third of the frame **0.0086–0.0110** of the light (0.0079–0.0100 at 320×180) against the strips' area share 0.0106 (tolerance 0.0038 and 0.0047) |
-| `--alpha` | alpha = mix(α, 1, Mix) to **3e-8**; a transparent pixel sends only the dark emission (λ to **2e-9**); Mix 0 the clip bit for bit. On two of Arena's own alpha clips, white painted under every transparent pixel changes **0** output bytes |
+| `--alpha` | alpha = mix(α, 1, Mix) to **3e-8**; a transparent pixel sends only the dark emission (λ to **2e-9**); Mix 0 the clip bit for bit. On two of Arena's own alpha clips, white painted under every transparent pixel changes **0** output bytes. v0.1.1: premultiplied grey 0.5 under an alpha ramp sends α × the grey's light to **2.7e-4** (tolerance 6.8e-4; v0.1.0 was **0.76** short) |
 | `--resize` | 1280×720 → 320×180 mid-transition: the phosphor's spill **0.130436** against a run never resized **0.130435**; the brightness control's gain identical for 60 frames |
 | `--clock` | a host clock at 4.99e8 ms against one from 0: **0** of 14,745,600 values differ; seconds and milliseconds clocks settle on the right unit |
-| `--glstate` | the host's GL state comes back, **0** things changed |
+| `--glstate` | v0.1.1: a host with 41 state items of its own (blend, program, textures on six units, draw and read framebuffers, renderbuffer, pixel pack/unpack buffers and alignment among them) through three frames, a repeat and another instance's InitGL and DeInitGL: **0** not put back, **0** GL errors, the picture drawn (v0.1.0: 8 not put back, 4 GL errors, an empty picture) |
+| `--repeatguard` | v0.1.1: 90 frames with a step in the light, each drawn three times at one host time, against drawn once: **0** of 22,118,400 values differ, ln g by **0**, 180 draws taken as repeats (v0.1.0: 15,887,178 differ, ln g 2.19 out); a clock standing still steps the tube 12 times in 20 draws (the first, then every draw past 8); the plugin's one-channel count buffer gives the harness's four-channel picture bit for bit |
+| `--construct` | v0.1.1: the process's first constructor **0.009 ms**, the next 20 at worst 0.003 ms (limit 1 ms), no log folder made; InitGL makes it under a path with a quote and a space (v0.1.0's shell `mkdir -p` made nothing there) |
 | `--tube` | the halo kernel against a Monte Carlo of the mechanics (4 million landings each at six radii): chi-square p from **0.019** to 0.998 |
 | `--pipe` | 2.5 frames in, exactly 2 out; bad cues and settings refused; a closed stdout (`\| head -c 1`) exits 1, not 141 |
-| `--negative` | **27** deliberately wrong models, **27** caught |
-| mutation | **36** one-character mutants of the shipped GLSL and C++, **36** caught |
+| `--negative` | **28** deliberately wrong models, **28** caught (v0.1.1 adds a draw at the host's last time stepping the tube again) |
+| mutation | **40** one-character mutants of the shipped GLSL and C++, **40** caught |
+| Arena presets | v0.1.1: the preset XML compiled in is what `presets/arena.json` says (the preset kit's `build . --check`) |
 | `tools/sweep.py` | all **7** controls measurably change the picture |
 | shaders | all 9 compile through `glslc`, not merely through Apple's driver |
 | the bundle | universal (`x86_64 arm64`), exports `plugMain`, ad-hoc signs; `oxbow` reads `SW Intensifier` / `IT01` / `effect` and renders through it |
 
-Render cost, from verify.sh's final run on 16 November 2026 with other builds sharing the
-machine, at the defaults over the harness's card: GPU time **0.85 ms** a frame at 720p
-(worst 0.87), **1.31 ms** at 1080p (worst 1.41) and **3.38 ms** at 4K (one run; worst 3.71).
-What part of that each pass takes, and the CPU's time a frame, were not measured. macOS only.
+Render cost, from verify.sh's v0.1.1 run on 5 December 2026 with other work sharing the
+machine, at the defaults over the harness's card: GPU time **0.88 ms** a frame at 720p
+(worst 1.08), **1.32 ms** at 1080p (worst 1.91) and **3.88 ms** at 4K (one run; worst 4.85).
+The pass buffers take **22 MiB** at 720p, **48 MiB** at 1080p and **191 MiB** at 4K (v0.1.0:
+506 MiB at 4K). What part of the time each pass takes, and the CPU's time a frame, were not
+measured. macOS only.
 
 ### Not established
 
@@ -215,11 +285,14 @@ What part of that each pass takes, and the CPU's time a frame, were not measured
   photocathode. An option for it may come later.
 - **Back-scatter is assumed Lambertian**; the photocathode sees luminance only (no spectral
   response); both phosphors are single exponentials.
-- **Resolume's alpha.** The plugin treats a clip's colour as straight alpha, which is what
-  Arena's DXV demo clips decode to; whether Resolume hands an effect premultiplied colour has
-  not been checked, in Arena or anywhere else.
+- **Resolume's alpha.** From v0.1.1 the plugin treats the colour it's handed as
+  premultiplied, the fleet's working fact for what Arena hands an effect; v0.1.0 treated it as
+  straight, which is what Arena's DXV demo clips decode to through ffmpeg. Neither has been
+  checked with this plugin in Arena on an alpha clip. A pixel whose colour is above its alpha
+  (an additive pixel, which the demo clips have) is capped at full brightness.
 - The defaults were measured on the demo clips through `--pipe`, not looked at in a show.
-- No presets and no OpenFX port.
+- The presets were recalled and drawn in Arena as stills, never watched moving.
+- No Preset control and no OpenFX port.
 
 ## Browser demo
 
@@ -230,9 +303,11 @@ GLSL, spliced unedited (`demo/tools/check_shaders.py`, run by `tools/verify.sh`)
 them (the tube's frame factors, the halo's kernel, the clock, the buffers and every uniform) is
 a JavaScript port, and `demo/tools/crosscheck/` runs it and `ittest --pipe` on the same frames
 with the same seed: on this Mac, 16 runs of 12 frames at 960 × 540 came out identical to the
-byte, the control texel float for float. It is a demo, not the plugin, and says what it leaves
-out: the kit's clips are premultiplied where the plugin assumes straight alpha, a frame is the
-display's refresh, and the page has never been compared on another GPU.
+byte, the control texel float for float (v0.1.0; v0.1.1's run at 480 × 270, 5 December 2026,
+differed by one byte in the starlight run, by one level). It is a demo, not the plugin, and
+says what it leaves out: a frame is the display's refresh, each frame is drawn once (so the
+repeat guard isn't ported), and the page has never been compared on another GPU. Its clips are
+premultiplied, which from v0.1.1 is what the plugin assumes too.
 
 ## Build
 
@@ -267,7 +342,8 @@ That's the whole lot: shader hygiene and `glslc`, a fresh universal build with n
 the bundle's architecture, plist and ad-hoc signature, a host's view of it through `oxbow`
 (required), every check at two rasters and again on the software renderer, the alpha check on
 Arena's demo clips (required), the pipe, the negative controls, the mutants, the sweep for
-dead controls and the render cost. CI (`ci.yml`) builds on macOS and Windows and runs the
+dead controls, the "Arena presets" step (the compiled-in preset XML is what
+`presets/arena.json` says) and the render cost. CI (`ci.yml`) builds on macOS and Windows and runs the
 checks that need no GL; the pixel checks need a GPU, so this script is where they run.
 `CLAUDE.md` lists the checks one by one; `./build/ittest --all` runs them all.
 
@@ -282,6 +358,11 @@ Run a clip through it:
 ```bash
 ffmpeg -nostdin -i in.mov -f rawvideo -pix_fmt rgba - | ./build/ittest --pipe --fps 30 --size 1280x720 | ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 30 -i - out.mov
 ```
+
+The presets in Resolume's menu are written by hand in `presets/arena.json`.
+`arena_presets.py build .`, from the fleet's preset kit
+(stoatworks-backend/resolume-presets), turns that into the XML under `presets/arena/`, which
+is committed and compiled into the plugin, and `tools/verify.sh` checks it is current.
 
 ## License
 
