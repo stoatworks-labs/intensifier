@@ -1,5 +1,7 @@
 #include "Intensifier.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Shaders.h"
@@ -26,6 +28,11 @@ constexpr int kClockPatience = 30;
 constexpr double kMaxFrameDelta = 0.1;
 /// The reduction's block, each axis.
 constexpr int kBlock = 16;
+/// The fleet's repeat guard (fact 1): a draw whose host time moved by less
+/// than this, s, is the last instant drawn again -- unless more than
+/// kMaxRepeats came in a row, which is a stopped clock.
+constexpr double kRepeatSeconds = 0.0005;
+constexpr int kMaxRepeats       = 8;
 
 /// Every instance its own sparks: a process-wide counter.
 std::atomic< uint32_t > g_nextSeed { 0 };
@@ -52,6 +59,18 @@ int ceilDiv( int a, int b )
 static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount, "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	intensifier::diag::init();
+	intensifier::diag::info( message );
+}
+} // namespace
+
 IntensifierPlugin::IntensifierPlugin()
 {
 	SetMinInputs( 1 );
@@ -91,6 +110,10 @@ IntensifierPlugin::IntensifierPlugin()
 	}
 	for( FFUInt32 i = PT_ABOUT_TEXT; i < PT_COUNT; ++i )
 		SetParamGroup( i, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
@@ -109,6 +132,12 @@ GLint IntensifierPlugin::where( const FFGLShader& shader, const char* name )
 //---------------------------------------------------------------------------
 FFResult IntensifierPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//Compiling and creating the vertex array touch the host's program and
+	//bindings too: put them back however this returns (fact 4).
+	ScopedGLState restore;
+	restore.restoreOnExit = !hooks.leakGLState;
+
+	//The log folder is made here, never in the constructor (fact 5).
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -187,7 +216,10 @@ bool IntensifierPlugin::ensureBuffers( int width, int height )
 		ok = ok && coarse.Ensure( ceilDiv( width, f ), ceilDiv( height, f ), GL_R32F, S::Nearest );
 	ok = ok && halo.Ensure( ceilDiv( width, f ), ceilDiv( height, f ), GL_R32F, S::Nearest );
 	ok = ok && control[ 0 ].Ensure( 1, 1, GL_RGBA32F, S::Nearest ) && control[ 1 ].Ensure( 1, 1, GL_RGBA32F, S::Nearest );
-	ok = ok && counts.Ensure( width, height, GL_RGBA32F, S::Nearest );
+	//The phosphor reads only Q, the count's r: one channel, not four (a
+	//quarter of the memory -- 100 MB less at 4K). The harness keeps N and
+	//lambda alongside.
+	ok = ok && counts.Ensure( width, height, hooks.keepCounts ? GL_RGBA32F : GL_R32F, S::Nearest );
 	return ok;
 }
 
@@ -212,7 +244,9 @@ void IntensifierPlugin::render( const FFGLTextureStruct* input, const GLint* hos
 	const int coarseW = ceilDiv( width, f ), coarseH = ceilDiv( height, f );
 
 	//The phosphor's store, carried across a change of raster: resampled into
-	//a fresh buffer before the old one is released (photofinish's trap).
+	//a fresh buffer before the old one is released (photofinish's trap). Two
+	//stores are enough: the other one is the fresh buffer, and the old one
+	//becomes the next frame's target.
 	if( storeWidth > 0 && ( storeWidth != width || storeHeight != height ) )
 	{
 		if( hooks.resizeResets )
@@ -224,7 +258,7 @@ void IntensifierPlugin::render( const FFGLTextureStruct* input, const GLint* hos
 		}
 		else
 		{
-			const int spare = ( storeCurrent + 1 ) % 3;
+			const int spare = 1 - storeCurrent;
 			if( store[ spare ].Ensure( width, height, GL_RG32F, S::Nearest ) )
 			{
 				glUseProgram( resampleShader.GetGLID() );
@@ -238,7 +272,7 @@ void IntensifierPlugin::render( const FFGLTextureStruct* input, const GLint* hos
 			}
 		}
 	}
-	const int next = ( storeCurrent + 1 ) % 3;
+	const int next = 1 - storeCurrent;
 	if( !store[ storeCurrent ].Ensure( width, height, GL_RG32F, S::Nearest ) || !store[ next ].Ensure( width, height, GL_RG32F, S::Nearest ) )
 	{
 		diag::error( "could not allocate the phosphor's store" );
@@ -348,7 +382,15 @@ void IntensifierPlugin::render( const FFGLTextureStruct* input, const GLint* hos
 	draw( store[ next ] );
 	storeCurrent = next;
 
-	//7. composite, into the host's framebuffer and viewport
+	composite( input, hostViewport, hostFBO, width, height );
+}
+
+//---------------------------------------------------------------------------
+void IntensifierPlugin::composite( const FFGLTextureStruct* input, const GLint* hostViewport, GLuint hostFBO, int width, int height )
+{
+	//7. composite, into the host's framebuffer and viewport. Reads only the
+	//clip, the store and the control texel, so a repeat draw runs it alone.
+	glBindVertexArray( vao );
 	glBindFramebuffer( GL_FRAMEBUFFER, hostFBO );
 	glViewport( hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 2 ], hostViewport[ 3 ] );
 	glUseProgram( compositeShader.GetGLID() );
@@ -455,6 +497,27 @@ FFResult IntensifierPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	if( width <= 0 || height <= 0 || vao == 0 )
 		return FF_FAIL;
 
+	//The repeat guard (fact 1). Seconds once the unit is settled; before, the
+	//raw step, which still catches an exact repeat in either unit.
+	bool repeat = false;
+	if( hostTime >= 0.0 && lastHostTime >= 0.0 )
+	{
+		const double moved = ( hostTime - lastHostTime ) * ( clockScale != 0.0 ? clockScale : 1.0 );
+		if( moved >= 0.0 && moved < kRepeatSeconds )
+			repeat = ++repeatRun <= kMaxRepeats;
+		else
+			repeatRun = 0;
+	}
+	//Only with a last result at this raster to show again.
+	if( repeat && hooks.repeatGuard && haveControl && storeWidth == width && storeHeight == height )
+	{
+		++repeatDraws;
+		composite( input, hostViewport, pgl->HostFBO, width, height );
+		return FF_SUCCESS;
+	}
+	if( hostTime >= 0.0 )
+		lastHostTime = hostTime;
+
 	UpdateClock();
 	if( settledJump )
 	{
@@ -484,6 +547,8 @@ FFResult IntensifierPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 //---------------------------------------------------------------------------
 FFResult IntensifierPlugin::DeInitGL()
 {
+	ScopedGLState restore;
+	restore.restoreOnExit = !hooks.leakGLState;
 	uniformCache.clear();
 	for( FFGLShader* s : { &rateShader, &reduceShader, &controlShader, &haloShader, &countShader, &phosphorShader, &resampleShader, &compositeShader } )
 		s->FreeGLResources();
@@ -502,7 +567,22 @@ FFResult IntensifierPlugin::DeInitGL()
 		b.Destroy();
 	storeWidth = storeHeight = 0;
 	haveControl              = false;
+	lastHostTime             = -1.0;
+	repeatRun                = 0;
 	return FF_SUCCESS;
+}
+
+//---------------------------------------------------------------------------
+size_t IntensifierPlugin::BufferBytes() const
+{
+	size_t total = rate.Bytes() + coarse.Bytes() + halo.Bytes() + counts.Bytes();
+	for( const PassBuffer& b : reduce )
+		total += b.Bytes();
+	for( const PassBuffer& b : control )
+		total += b.Bytes();
+	for( const PassBuffer& b : store )
+		total += b.Bytes();
+	return total;
 }
 
 //---------------------------------------------------------------------------

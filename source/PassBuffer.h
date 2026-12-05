@@ -7,7 +7,7 @@ namespace intensifier
 /**
     An off-screen buffer for one stage of the chain.
 
-    Three things on top of the SDK's FFGLFBO.
+    Four things on top of the SDK's FFGLFBO.
 
     **It reallocates only when it has to.** Ensure() is called every frame and
     is a no-op in the overwhelming majority of them.
@@ -18,6 +18,11 @@ namespace intensifier
     so the colour texture is leaked on every release (SDK b1afaf9,
     `FFGLFBO.cpp`). `Destroy()` deletes it first. It matters here: the
     phosphor store reallocates whenever the raster changes.
+
+    **It has no depth buffer.** FFGLFBO::Initialise attaches a 24-bit depth
+    renderbuffer to every framebuffer; nothing here depth-tests, so Ensure()
+    deletes it again -- 4 bytes a pixel per full-raster buffer, 33 MB each at
+    4K, that held nothing.
 
     **It owns its filtering and its wrap.** Every one of this plugin's buffers
     is data read texel-for-texel (the shaders' one interpolation, the halo's,
@@ -82,6 +87,10 @@ public:
 	{
 		return GetGLID() != 0;
 	}
+
+	/// Bytes of GPU memory this buffer holds: its colour texture, and the
+	/// depth renderbuffer if it still had one.
+	size_t Bytes() const;
 
 private:
 	Sampling sampling = Sampling::Nearest;

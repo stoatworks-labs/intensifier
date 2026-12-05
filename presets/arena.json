@@ -1,0 +1,78 @@
+{
+  "SW Intensifier": {
+    "kind": "effect",
+    "uid": "IT01",
+    "keep": [
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Overcast Starlight",
+        "params": {
+          "Light Level": 0.1429,
+          "Photocathode": "Gen 2",
+          "Gain": 1.0,
+          "Phosphor": "P43",
+          "Gap": 0.5441,
+          "Fixed Pattern": 0.75
+        }
+      },
+      {
+        "name": "Moonless Sky",
+        "params": {
+          "Light Level": 0.3287,
+          "Photocathode": "Gen 3",
+          "Gain": 0.801,
+          "Phosphor": "P43",
+          "Gap": 0.5441,
+          "Fixed Pattern": 0.75
+        }
+      },
+      {
+        "name": "Full Moon",
+        "params": {
+          "Light Level": 0.4967,
+          "Photocathode": "Gen 3",
+          "Gain": 0.801,
+          "Phosphor": "P43",
+          "Gap": 0.5441,
+          "Fixed Pattern": 0.75
+        }
+      },
+      {
+        "name": "Old Gen 2 Tube",
+        "params": {
+          "Light Level": 0.5714,
+          "Photocathode": "Gen 2",
+          "Gain": 0.6505,
+          "Phosphor": "P43",
+          "Gap": 0.7782,
+          "Fixed Pattern": 0.75
+        }
+      },
+      {
+        "name": "White Phosphor",
+        "params": {
+          "Light Level": 0.5714,
+          "Photocathode": "Gen 3",
+          "Gain": 0.8891,
+          "Phosphor": "P45",
+          "Gap": 0.301,
+          "Fixed Pattern": 0.5
+        }
+      },
+      {
+        "name": "Wide Halo Honeycomb",
+        "params": {
+          "Light Level": 0.5714,
+          "Photocathode": "Gen 3",
+          "Gain": 1.0,
+          "Phosphor": "P43",
+          "Gap": 1.0,
+          "Fixed Pattern": 1.0
+        }
+      }
+    ]
+  }
+}

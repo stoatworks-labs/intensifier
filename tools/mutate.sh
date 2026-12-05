@@ -31,7 +31,8 @@ trap 'rm -rf "$WORK"' EXIT
 # (conway's trap): no GLSL || here.
 MUTANTS=(
 	"source/Shaders.cpp|vec3( 0.2126, 0.7152, 0.0722 ) );|vec3( 0.3126, 0.7152, 0.0722 ) );|--poisson|GLSL: the clip's luminance weights summing to 1.1, 2 -> 3"
-	"source/Shaders.cpp|lum * clamp( src.a, 0.0, 1.0 ) : lum );|lum / clamp( src.a, 0.0, 1.0 ) : lum );|--alpha|GLSL: the clip's light divided by its alpha, * -> /"
+	"source/Shaders.cpp|min( src.rgb / a, max( vec3( 1.0 ), src.rgb ) )|min( src.rgb * a, max( vec3( 1.0 ), src.rgb ) )|--alpha|GLSL: the premultiplied colour weighted by alpha again, / -> *"
+	"source/Shaders.cpp|texelFetch( Counts, p, 0 ).r;|texelFetch( Counts, p, 0 ).g;|--repeatguard|GLSL: the phosphor reads the count's second channel, which the plugin's R32F buffer lacks, r -> g"
 	"source/Shaders.cpp|				total += texelFetch( Source, q, 0 ).r;|				total -= texelFetch( Source, q, 0 ).r;|--abc|GLSL: the frame's total subtracted, + -> -"
 	"source/Shaders.cpp|max( current, 1e-30 ), MinDuty, 1.0 ) : 1.0;|max( current, 1e-30 ), MinDuty, 2.0 ) : 1.0;|--bsp|GLSL: the gate's duty allowed to 2, 1 -> 2"
 	"source/Shaders.cpp|ivec2( 0 ), 0 ).a - target ) * AbcDecay;|ivec2( 0 ), 0 ).a + target ) * AbcDecay;|--abc|GLSL: the ABC lags towards minus its target, - -> +"
@@ -66,6 +67,9 @@ MUTANTS=(
 	"source/Intensifier.cpp|clockScale  = hostDelta < 1.0 ? 1.0 : 0.001;|clockScale  = hostDelta > 1.0 ? 1.0 : 0.001;|--clock|C++: the clock-unit fallback upside down, < -> >"
 	"source/Intensifier.cpp|dt = std::round( dt * 1e6 ) * 1e-6;|dt = std::round( dt * 1e5 ) * 1e-6;|--poisson|C++: the frame counted a tenth as long, 6 -> 5"
 	"source/Intensifier.cpp|static_cast< double >( storeWidth ) / width )|static_cast< double >( storeWidth ) * width )|--resize|C++: the resample's ratio old x new, / -> *"
+	"source/Intensifier.cpp|if( moved >= 0.0 && moved < kRepeatSeconds )|if( moved >= 0.0 && moved > kRepeatSeconds )|--repeatguard|C++: the repeat guard taking a moved clock for a repeat, < -> >"
+	"source/Intensifier.cpp|repeat = ++repeatRun <= kMaxRepeats;|repeat = ++repeatRun >= kMaxRepeats;|--repeatguard|C++: a stopped clock's draws all repeats past 8, <= -> >="
+	"source/Diag.cpp|path.substr( 0, i ).c_str(), 0755 );|path.substr( 0, i ).c_str(), 0055 );|--construct|C++: the log folder made unwritable by its owner, 7 -> 0"
 )
 
 limit() {

@@ -35,7 +35,7 @@ for all eight passes, and plugin.js must assemble them the same way.
 
 The page is more than the shaders: the orchestration around them -- the
 buffers and their formats, the 16 x 16 reduction to one texel, the control
-texel's ping-pong, the halo's coarse grid, the phosphor's three stores and the
+texel's ping-pong, the halo's coarse grid, the phosphor's two stores and the
 resample, the clock and the frame length -- is Intensifier.cpp's
 ProcessOpenGL and render() translated by hand, and the frame factors, the halo
 kernel and the spot are Tube.cpp's, the conversions Controls.cpp's. This
@@ -237,9 +237,10 @@ ORCHESTRATION = [
     ("source/Intensifier.cpp", "ok = ok && reduce[ levels ].Ensure( w, h, GL_R32F, S::Nearest );"),
     ("source/Intensifier.cpp",
      "ok = ok && control[ 0 ].Ensure( 1, 1, GL_RGBA32F, S::Nearest ) && control[ 1 ].Ensure( 1, 1, GL_RGBA32F, S::Nearest );"),
-    ("source/Intensifier.cpp", "ok = ok && counts.Ensure( width, height, GL_RGBA32F, S::Nearest );"),
-    ("source/Intensifier.cpp", "const int spare = ( storeCurrent + 1 ) % 3;"),
-    ("source/Intensifier.cpp", "const int next = ( storeCurrent + 1 ) % 3;"),
+    ("source/Intensifier.cpp", "ok = ok && counts.Ensure( width, height, hooks.keepCounts ? GL_RGBA32F : GL_R32F, S::Nearest );"),
+    ("source/Intensifier.h", "PassBuffer store[ 2 ];"),
+    ("source/Intensifier.cpp", "const int spare = 1 - storeCurrent;"),
+    ("source/Intensifier.cpp", "const int next = 1 - storeCurrent;"),
     ("source/Intensifier.cpp", 'glUniform1i( where( reduceShader, "Block" ), kBlock );'),
     ("source/Intensifier.cpp",
      'glUniform1f( where( reduceShader, "Scale" ), static_cast< float >( 1.0 / ( static_cast< double >( f ) * f ) ) );'),

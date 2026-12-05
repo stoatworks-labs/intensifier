@@ -7,6 +7,9 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
+	#include <sys/types.h>
 #endif
 
 namespace intensifier::diag
@@ -67,8 +70,12 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	// mkdir(2) one component at a time, never a shell: `std::system( "mkdir -p
+	// '...'" )` cost milliseconds, and a quote in $HOME broke it (the fleet's
+	// fact 5). An existing component fails with EEXIST, which is fine.
+	for( size_t i = 1; i <= path.size(); ++i )
+		if( i == path.size() || path[ i ] == '/' )
+			(void)::mkdir( path.substr( 0, i ).c_str(), 0755 );
 #endif
 }
 

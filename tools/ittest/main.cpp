@@ -25,6 +25,7 @@
 */
 
 #include "Controls.h"
+#include "Diag.h"
 #include "Intensifier.h"
 #include "Shaders.h"
 #include "Tube.h"
@@ -52,6 +53,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -378,6 +380,10 @@ Floats readTexture( GLuint texture, int width, int height, GLenum layout = GL_RG
 // A rig: the real plugin, a clip, a float output framebuffer and a synthetic
 // clock.
 //---------------------------------------------------------------------------
+/// --repeat N: every frame drawn N times at the same host time, as Resolume
+/// draws an instant for its preview, its output and its thumbnails.
+int g_repeat = 1;
+
 struct Rig
 {
 	IntensifierPlugin plugin;
@@ -387,6 +393,8 @@ struct Rig
 	double fps = 60.0;
 	/// What SetTime is told for frame f: timeOffset + timeScale x f / fps.
 	double timeOffset = 0.0, timeScale = 1.0;
+	/// Draws a frame, all at its one host time (the fleet's fact 1).
+	int repeats = g_repeat;
 	std::function< void( int ) > beforeFrame;
 
 	ProcessOpenGLStruct process    = {};
@@ -480,16 +488,20 @@ struct Rig
 		{
 			if( beforeFrame )
 				beforeFrame( frame );
-			plugin.SetTime( timeOffset + timeScale * Seconds( frame ) );
+			const double at = timeOffset + timeScale * Seconds( frame );
 			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int r = 0; r < std::max( repeats, 1 ); ++r )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				plugin.SetTime( at );
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
 			}
 		}
 		return true;
@@ -504,10 +516,14 @@ struct Rig
 		return pixels;
 	}
 
-	/// The count buffer: r N, g Q, b lambda; rows bottom first.
+	/// The count buffer: r N, g Q, b lambda; rows bottom first. (The plugin
+	/// stores Q first; startRig asks it to keep N and lambda too.)
 	Floats Counts() const
 	{
-		return readTexture( plugin.CountTextureID(), width, height );
+		Floats c = readTexture( plugin.CountTextureID(), width, height );
+		for( size_t i = 0; i < c.size(); i += 4 )
+			std::swap( c[ i ], c[ i + 1 ] );
+		return c;
 	}
 	/// The phosphor's store: r stored, g emitted over the last frame.
 	Floats Store() const
@@ -849,7 +865,8 @@ int main( int argc, char** argv )
 			             "  --film N          N frames, raw RGBA on stdout\n"
 			             "  --script PATH     cues for --pipe/--film: 'frame Name value'\n"
 			             "  --seed N          (with --pipe/--film/--out) the instance's seed\n"
-			             "  --stats           (with --pipe/--film) the ABC gain, gate duty and mean photocathode lux a frame, on stderr\n\n"
+			             "  --stats           (with --pipe/--film) the ABC gain, gate duty and mean photocathode lux a frame, on stderr\n"
+			             "  --repeat N        draw every frame N times at the same host time, as Resolume does (default 1)\n\n"
 			             "  --all             every check below, at 1280x720 and 320x180 (--size: that raster alone)\n"
 			             "  --negative        each check against the wrong models it must catch\n"
 			             "  --bench           ms a frame at 720p, 1080p and 4K\n"
@@ -898,6 +915,15 @@ int main( int argc, char** argv )
 		}
 		else if( argument == "--stats" )
 			g_stats = true;
+		else if( argument == "--repeat" && hasNext )
+		{
+			g_repeat = std::atoi( argv[ ++i ] );
+			if( g_repeat < 1 || g_repeat > 64 )
+			{
+				std::fprintf( stderr, "--repeat wants 1 to 64\n" );
+				return 2;
+			}
+		}
 		else if( argument == "--list" )
 			mode = "list";
 		else if( argument == "--size" && hasNext )

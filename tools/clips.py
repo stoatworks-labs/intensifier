@@ -15,12 +15,12 @@ pipe's frames or its `--stats` lines.
 screen fills the frame, so at Mix 1 the output is opaque, and the clip's
 light reaches the photocathode weighted by its alpha (a transparent pixel
 sends the tube nothing). Checked on BattleWeapon_Tank_09 and Ethnik2, the two
-clips with real transparency: at Mix 1 every output alpha is 255; at Mix 0.5
-every output alpha is within half a code of a / 2 + 127.5; and white painted
-under every fully transparent pixel changes no output byte (the clips are
-straight alpha over black, so without the paint a plugin that ignored alpha
-would pass). The negative control paints ~200 opaque pixels instead, which
-must show.
+clips with real transparency, PREMULTIPLIED first as Resolume hands an effect
+its input (the fleet's fact 3; ffmpeg decodes DXV as straight alpha): at Mix 1
+every output alpha is 255; at Mix 0.5 every output alpha is within half a code
+of a / 2 + 127.5; and white painted into every fully transparent pixel (light
+with no coverage, which an additive layer can leave) changes no output byte.
+The negative control paints ~200 opaque pixels instead, which must show.
 
 **defaults.** Light Level: for each demo clip, the scene illuminance at which
 the ABC first engages (the frames' median ABC gain falls below 1), found by
@@ -97,16 +97,20 @@ def alpha_check(ittest):
             print(f"  FAIL  {path} is missing: the alpha check needs Resolume Arena's demo clips")
             return 1
         raw, frames = decode(path, width, height, count)
-        clip = np.frombuffer(raw, dtype=np.uint8).reshape(frames, height, width, 4)
-        a = clip[..., 3].astype(np.float64)
+        straight = np.frombuffer(raw, dtype=np.uint8).reshape(frames, height, width, 4)
+        a = straight[..., 3].astype(np.float64)
+        # Premultiplied, as the host hands it over.
+        clip = straight.copy()
+        clip[..., :3] = np.rint(straight[..., :3].astype(np.float64) * (a / 255.0)[..., None]).astype(np.uint8)
+        raw = clip.tobytes()
         full, _ = pipe(ittest, raw, width, height, ["Mix=1"], seed=1)
         half, _ = pipe(ittest, raw, width, height, ["Mix=0.5"], seed=1)
         opaque_alpha = int(full[..., 3].min())
         off_half = float(np.abs(half[..., 3].astype(np.float64) - (a / 2.0 + 127.5)).max())
-        # The clips are straight alpha over black: where a = 0 the colour is
-        # (almost always) black already, so a plugin that ignored alpha would
-        # look the same. Paint every fully transparent pixel white: the output
-        # must not change by a single byte (one seed, so the same photons).
+        # Premultiplied, a = 0 is black already, so a plugin that ignored
+        # alpha would look the same. Paint every fully transparent pixel
+        # white: the output must not change by a single byte (one seed, so
+        # the same photons).
         white = clip.copy()
         hidden = white[..., 3] == 0
         white[..., :3][hidden] = 255

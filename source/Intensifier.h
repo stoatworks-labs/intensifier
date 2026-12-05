@@ -32,6 +32,11 @@ struct PluginHooks
 	bool leakGLState   = false;///< the host's GL state not put back
 	bool whiteScreen   = false;///< the screen drawn in sRGB white, not the phosphor's colour
 	bool boundariesOn  = true; ///< false: the honeycomb's cells keep their spread, the boundaries are not drawn
+	bool repeatGuard   = true; ///< false: a draw at the host's last time steps the tube again (the fleet's fact 1)
+	/// The count buffer as RGBA32F ( Q, N, lambda ) rather than the plugin's
+	/// R32F ( Q ): the harness reads N and lambda. The picture is the same
+	/// either way (the phosphor reads only Q; --repeatguard checks it bit for bit).
+	bool keepCounts    = false;
 	TubeHooks tube;
 };
 
@@ -100,7 +105,8 @@ public:
 	{
 		return kernel;
 	}
-	/// r N, g Q, b lambda: the last frame's counts, full raster.
+	/// r Q, g N, b lambda: the last frame's counts, full raster (N and
+	/// lambda only with hooks.keepCounts; the plugin keeps Q alone).
 	GLuint CountTextureID() const
 	{
 		return counts.TextureID();
@@ -132,12 +138,20 @@ public:
 	{
 		return frameIndex;
 	}
+	/// Draws taken as repeats of the host's last instant, since construction.
+	uint32_t RepeatDraws() const
+	{
+		return repeatDraws;
+	}
+	/// Bytes of GPU memory in this instance's pass buffers.
+	size_t BufferBytes() const;
 
 private:
 	void UpdateClock();
 	bool ensureBuffers( int width, int height );
 	void draw( PassBuffer& target );
 	void render( const FFGLTextureStruct* input, const GLint* hostViewport, GLuint hostFBO, int width, int height );
+	void composite( const FFGLTextureStruct* input, const GLint* hostViewport, GLuint hostFBO, int width, int height );
 
 	GLint where( const ffglex::FFGLShader& shader, const char* name );
 
@@ -162,7 +176,7 @@ private:
 	int controlCurrent = 0;
 	bool haveControl   = false;
 	PassBuffer counts;
-	PassBuffer store[ 3 ];
+	PassBuffer store[ 2 ];
 	int storeCurrent = 0;
 	int storeWidth = 0, storeHeight = 0;
 
@@ -181,6 +195,15 @@ private:
 	double now          = 0.0;
 	double lastNow      = -1.0;
 	double countingInterval = tube::kDefaultFrame;
+
+	// The fleet's repeat guard (fact 1): Resolume draws each instant two or
+	// more times (preview, output, thumbnails) at one host time. A draw whose
+	// host time moved by less than kRepeatSeconds is the last instant again
+	// -- composited from the last result, nothing stepped -- unless more than
+	// kMaxRepeats came in a row, which is a stopped clock: those count.
+	double lastHostTime   = -1.0;
+	int repeatRun         = 0;
+	uint32_t repeatDraws  = 0;
 };
 
 } // namespace intensifier

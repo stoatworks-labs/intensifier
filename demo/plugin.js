@@ -27,7 +27,7 @@
  *   offline fallback), ProcessOpenGL's frame length (clamped, rounded to the
  *   microsecond, a stopped clock running on the last one), and render(): the
  *   eight passes, their buffers and formats, the reduction to one texel, the
- *   control texel's ping-pong, the halo's coarse grid, the phosphor's three
+ *   control texel's ping-pong, the halo's coarse grid, the phosphor's two
  *   stores and the resample on a change of raster, and every uniform.
  *   demo/tools/crosscheck/ compares this page with ittest, the plugin's own
  *   harness, frame for frame and with the same seed; past that, only a reader
@@ -35,7 +35,8 @@
  * - `erf` is the page's own: JavaScript has none, and SpotWeights calls
  *   std::erf. The crosscheck compares the weights it gives with the plugin's.
  * - Not ported: the log (Diag.cpp), the About block, GLState.h's save and
- *   restore of a host's state (the page owns its context), and the harness's
+ *   restore of a host's state (the page owns its context), the repeat guard
+ *   (the page draws each of its instants once), and the harness's
  *   negative-control hooks, which are all off as shipped.
  */
 import { mountDemo } from './vendor/demo.js';
@@ -446,7 +447,7 @@ class IntensifierInstance {
     this.controlCurrent = 0;
     this.haveControl = false;
     this.counts = nearest();
-    this.store = [nearest(), nearest(), nearest()];
+    this.store = [nearest(), nearest()];
     this.storeCurrent = 0;
     this.storeWidth = 0;
     this.storeHeight = 0;
@@ -542,7 +543,7 @@ class IntensifierInstance {
     this.halo.ensure(ceilDiv(width, f), ceilDiv(height, f), gl.R32F);
     this.control[0].ensure(1, 1, gl.RGBA32F);
     this.control[1].ensure(1, 1, gl.RGBA32F);
-    this.counts.ensure(width, height, gl.RGBA32F);
+    this.counts.ensure(width, height, gl.R32F);
   }
 
   draw(target) {
@@ -599,7 +600,7 @@ class IntensifierInstance {
     // The phosphor's store, carried across a change of raster: resampled into
     // a fresh buffer before the old one is released.
     if (this.storeWidth > 0 && (this.storeWidth !== width || this.storeHeight !== height)) {
-      const spare = (this.storeCurrent + 1) % 3;
+      const spare = 1 - this.storeCurrent;
       this.store[spare].ensure(width, height, gl.RG32F);
       P.resample.use();
       bindTexture(gl, 0, this.store[this.storeCurrent].texture);
@@ -609,7 +610,7 @@ class IntensifierInstance {
       this.draw(this.store[spare]);
       this.storeCurrent = spare;
     }
-    const next = (this.storeCurrent + 1) % 3;
+    const next = 1 - this.storeCurrent;
     this.store[this.storeCurrent].ensure(width, height, gl.RG32F);
     this.store[next].ensure(width, height, gl.RG32F);
     this.storeWidth = width;
@@ -1118,7 +1119,7 @@ const mounted = mountDemo({
     'Half tube, half clip (Mix 0.5)': { mix: 0.5 },
   },
   differences: [
-    'The CPU half is a port. The eight shaders are the plugin’s, unedited. What runs them is translated to JavaScript by hand in demo/plugin.js: Controls.cpp’s conversions and defaults; Tube.cpp’s frame factors (the photoelectrons a pixel expects, the dark emission, the display scale, the phosphor’s and the brightness control’s decay over the frame, the halo’s radius and grid, the honeycomb’s cell, the spot), its halo kernel (each cell’s share of the landings, by the same 1024-angle polar quadrature), the spot’s weights and the phosphor’s colour; and Intensifier.cpp’s clock, frame length and pass orchestration — the rate pass, the 16 × 16 reduction to one texel, the control texel’s ping-pong, the halo’s coarse grid and gather, the count, the phosphor’s three stores, the resample on a change of size, the composite, and every uniform. demo/tools/crosscheck/ compares this page with the plugin’s harness frame for frame (AGENTS.md has the figures); outside those cases, only a reader checks it. demo/tools/check_shaders.py fails the repository’s verify script if a character of the shaders drifts.',
+    'The CPU half is a port. The eight shaders are the plugin’s, unedited. What runs them is translated to JavaScript by hand in demo/plugin.js: Controls.cpp’s conversions and defaults; Tube.cpp’s frame factors (the photoelectrons a pixel expects, the dark emission, the display scale, the phosphor’s and the brightness control’s decay over the frame, the halo’s radius and grid, the honeycomb’s cell, the spot), its halo kernel (each cell’s share of the landings, by the same 1024-angle polar quadrature), the spot’s weights and the phosphor’s colour; and Intensifier.cpp’s clock, frame length and pass orchestration — the rate pass, the 16 × 16 reduction to one texel, the control texel’s ping-pong, the halo’s coarse grid and gather, the count, the phosphor’s two stores, the resample on a change of size, the composite, and every uniform. demo/tools/crosscheck/ compares this page with the plugin’s harness frame for frame (AGENTS.md has the figures); outside those cases, only a reader checks it. demo/tools/check_shaders.py fails the repository’s verify script if a character of the shaders drifts.',
     'The sparks are the plugin’s draws, not a recording: every random number is pcg4d of the pixel, a frame counter and the instance’s seed, as in the plugin, and this page’s instance is the first in its process, seed 1. Given the same frames, the same seed and the same clock, the plugin’s harness draws the same photoelectrons: on an Apple M4 Max, ittest and this page in Chrome agreed on all but one byte of 16 seeded runs at two sizes (one byte of 99.5 million different, by one level, at 480 × 270; none of 398 million at 960 × 540). On another GPU a rate rounded a last bit differently can flip a draw, and that pixel then differs by a photoelectron’s light.',
     'erf is the page’s. The spot’s five weights come from std::erf in the plugin; JavaScript has none, so the page computes it by its series and continued fraction, to about 1e-15, far inside the float the weights are rounded to. The crosscheck compares the weights.',
     'The frame’s height spans the tube’s 18 mm photocathode, in the plugin and here, so a pixel’s share of the light depends on the Composition size: at 960 × 540 each pixel collects four times what it would at 1920 × 1080, and the picture is that much less grainy. The plugin does the same at whatever size Resolume renders.',
@@ -1130,7 +1131,7 @@ const mounted = mountDemo({
     'The line under the picture is not the plugin. It reports what the port computed for the frame — the pixel’s size on the photocathode, the photoelectrons a white pixel expects, the frame’s length, the halo’s size — and, every sixth frame, the plugin’s control texel read back: the brightness control’s gain, the gate’s duty and the mean light on the photocathode. The plugin draws no such thing.',
     COMMON_GAPS.presets,
     COMMON_GAPS.about,
-    'Nothing here is measured. The plugin’s numerical proof — the counts Poisson from 4.4e-5 to 5000 a pixel a frame, the halo’s rim at twice the gap, the brightness control holding the screen within 0.13% across a hundredfold step, 27 wrong models and 36 one-character mutants caught — is tools/ittest in the repository, and that harness, not this page, is the reason to believe the tube. What Resolume itself has shown is in the README’s Status.',
+    'Nothing here is measured. The plugin’s numerical proof — the counts Poisson from 4.4e-5 to 5000 a pixel a frame, the halo’s rim at twice the gap, the brightness control holding the screen within 0.13% across a hundredfold step, 28 wrong models and 40 one-character mutants caught — is tools/ittest in the repository, and that harness, not this page, is the reason to believe the tube. What Resolume itself has shown is in the README’s Status.',
   ],
   createRenderer,
 });

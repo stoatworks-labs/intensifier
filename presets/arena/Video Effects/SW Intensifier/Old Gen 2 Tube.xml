@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Old Gen 2 Tube" uniqueId="IT01" className="SW Intensifier">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Intensifier" type="DryWetEffect" uniqueTypeId="IT01" uniqueId="7195024705304" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Intensifier" type="FFGLEffect" uniqueTypeId="IT01" uniqueId="7449203759387" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamRange name="Light Level" T="DOUBLE" default="0.5714285969734192" value="0.5714">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Photocathode" T="FLOAT" default="1" value="0" storeChoices="0"/>
+        <ParamRange name="Gain" T="DOUBLE" default="0.8010299801826477" value="0.6505">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Phosphor" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Gap" T="DOUBLE" default="0.5440680384635925" value="0.7782">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Fixed Pattern" T="DOUBLE" default="0.75" value="0.75">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="IT01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

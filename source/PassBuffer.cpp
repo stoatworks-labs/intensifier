@@ -29,6 +29,19 @@ bool PassBuffer::Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint 
 	if( !Initialise( requestedWidth, requestedHeight, format ) )
 		return false;
 
+	//The depth renderbuffer the SDK attached, detached and deleted: nothing
+	//here depth-tests. The host's draw framebuffer is put back.
+	if( depthBufferID != 0 )
+	{
+		GLint previousDraw = 0;
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &previousDraw );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, fboID );
+		glFramebufferRenderbuffer( GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0 );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( previousDraw ) );
+		glDeleteRenderbuffers( 1, &depthBufferID );
+		depthBufferID = 0;
+	}
+
 	sampling = requestedSampling;
 	wrap     = requestedWrap;
 
@@ -104,6 +117,25 @@ float PassBuffer::MaxMipLevel() const
 		return 0.0f;
 
 	return std::floor( std::log2( static_cast< float >( std::max( width, height ) ) ) );
+}
+
+size_t PassBuffer::Bytes() const
+{
+	if( fboID == 0 )
+		return 0;
+	size_t texel = 4;
+	switch( internalColorFormat )
+	{
+	case GL_RGBA32F: texel = 16; break;
+	case GL_RG32F: texel = 8; break;
+	case GL_RGBA16F: texel = 8; break;
+	case GL_RG16F: texel = 4; break;
+	case GL_R16F: texel = 2; break;
+	default: texel = 4; break;
+	}
+	if( depthBufferID != 0 )
+		texel += 4;
+	return static_cast< size_t >( width ) * static_cast< size_t >( height ) * texel;
 }
 
 void PassBuffer::Destroy()

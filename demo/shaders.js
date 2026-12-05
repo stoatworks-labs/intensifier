@@ -61,9 +61,11 @@ uniform int Premultiply;// 1 the plugin; 0 the negative control
 out vec4 FragColor;
 void main()
 {
-	vec4 src  = texelFetch( InputTexture, ivec2( gl_FragCoord.xy ), 0 );
-	float lum = dot( toLinear( src.rgb ), vec3( 0.2126, 0.7152, 0.0722 ) );
-	FragColor = vec4( Premultiply == 1 ? lum * clamp( src.a, 0.0, 1.0 ) : lum );
+	vec4 src     = texelFetch( InputTexture, ivec2( gl_FragCoord.xy ), 0 );
+	float a      = clamp( src.a, 0.0, 1.0 );
+	vec3 colour  = a > 0.0 ? min( src.rgb / a, max( vec3( 1.0 ), src.rgb ) ) : vec3( 0.0 );
+	float lum    = dot( toLinear( colour ), vec3( 0.2126, 0.7152, 0.0722 ) );
+	FragColor    = vec4( Premultiply == 1 ? lum * a : lum );
 }
 `;
 
@@ -368,7 +370,9 @@ void main()
 		n = max( 0.0, floor( lam + sqrt( lam ) * standardNormal( p, 61u ) + 0.5 ) );
 	if( SamplerModel == 2 )
 		n = min( n, 1.0 );
-	FragColor = vec4( n, charge( n, p ), lam, 0.0 );
+	// Q first: the plugin's count buffer is R32F and keeps Q alone (all the
+	// phosphor reads); the harness's is RGBA32F and keeps N and lambda too.
+	FragColor = vec4( charge( n, p ), n, lam, 0.0 );
 }
 `;
 
@@ -381,7 +385,7 @@ out vec4 FragColor;
 void main()
 {
 	ivec2 p   = ivec2( gl_FragCoord.xy );
-	float q   = texelFetch( Counts, p, 0 ).g;
+	float q   = texelFetch( Counts, p, 0 ).r;
 	float s   = texelFetch( Store, p, 0 ).r;
 	FragColor = vec4( s * Decay.x + q * Decay.z, s * Decay.y + q * Decay.w, 0.0, 0.0 );
 }
