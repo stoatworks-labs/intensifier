@@ -4,7 +4,7 @@
 > (Anthropic), directed and reviewed by a human author. v0.1.0 was loaded into Resolume
 > Arena on macOS and on Windows and ran there over still pictures; v0.1.1 has been loaded into
 > Arena 7.29 on macOS, where its six presets were listed, recalled exactly and drawn as stills
-> through Arena's REST API, never watched moving. v0.1.1 on Windows: WINDOWS_PENDING (see
+> through Arena's REST API, never watched moving. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (see
 > [Status](#status)). Everything else below
 > is established by an offline harness, `ittest`, that drives
 > the real plugin class through the same `ProcessOpenGL` a host calls, in a headless GL
@@ -170,7 +170,7 @@ above are in Resolume's own menu only). v0.1.1 adds the presets, and:
 It loads, and every one of the six presets is listed under SW Intensifier and recalls exactly
 the values `presets/arena.json` asks for, read back through the API. Each was drawn there as a
 still on a test picture; none was watched moving, so the fixes above are proven by the
-harness, not in Resolume. **v0.1.1 on Windows: WINDOWS_PENDING.**
+harness, not in Resolume. **v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.**
 
 ### In Resolume (v0.1.0)
 

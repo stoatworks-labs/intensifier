@@ -161,7 +161,7 @@ and is kept in step with this repo.
 - `~/Projects/resolume/intensifier`, public at `github.com/stoatworks-labs/intensifier`.
   Released v0.1.0 (2026-11-18); v0.1.1 next (the Arena presets and the host fixes). v0.1.1
   has met Arena 7.29 on macOS only through REST (presets listed, recalled, drawn as stills);
-  v0.1.1 on Windows: WINDOWS_PENDING.
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 ## Browser demo
 - `demo/` is <https://intensifier-demo.stoatworks-labs.com>; `.github/workflows/deploy.yml`

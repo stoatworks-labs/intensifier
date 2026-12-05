@@ -10,7 +10,7 @@ Public at github.com/stoatworks-labs/intensifier, released at **v0.1.0** on 2026
 **v0.1.1** adds six Arena-native presets (*Arena-native presets*, below) and the fixes under
 *Resolume's habits, found for v0.1.1*. The spec was brought in line with v0.1.1 at the same
 time. On macOS Resolume has only driven
-v0.1.1 through its REST API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+v0.1.1 through its REST API (the presets); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 ## The idea
 

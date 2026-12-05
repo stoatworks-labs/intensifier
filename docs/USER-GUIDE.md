@@ -40,7 +40,7 @@ IntoTheGlow_21, rendered by the offline harness rather than captured from Resolu
 > there and did what it does here, but only over still pictures, never in a show. v0.1.1
 > loads in Arena 7.29 on a Mac, where Resolume has only driven it through its REST API: its
 > six presets are listed, each recalls exactly, and each was drawn there as a still on a test
-> picture, never watched moving. v0.1.1 on Windows: WINDOWS_PENDING. Several of the tube's
+> picture, never watched moving. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none. Several of the tube's
 > numbers are **chosen**, not measured (see
 > [Known limits](#known-limits)). **Try it on a spare layer first**, and shout if anything
 > misbehaves.
@@ -276,7 +276,7 @@ been timed inside Resolume.
   7.29 on the Mac, and its six presets are listed, recalled exactly and drawn as stills on a
   test picture, through Arena's REST API. The v0.1.1 fixes are proven by the offline harness,
   not in Resolume. It hasn't run on a moving clip in Resolume, or in a show, and its cost
-  inside Arena wasn't measured. v0.1.1 on Windows: WINDOWS_PENDING.
+  inside Arena wasn't measured. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 - **Straight or premultiplied alpha?** From v0.1.1 the plugin treats the colour Resolume hands
   it as premultiplied; v0.1.0 treated it as straight, which is how Resolume's demo clips decode
